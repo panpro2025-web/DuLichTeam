@@ -1,0 +1,428 @@
+{
+  "entities": {
+    "Trip": {
+      "title": "Trip",
+      "description": "Shared trip configuration and headcount weighting metadata (no secrets or PII).",
+      "type": "object",
+      "properties": {
+        "tripName": {
+          "type": "string",
+          "description": "Display name of the shared trip",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "startDate": {
+          "type": "string",
+          "description": "Start date YYYY-MM-DD",
+          "maxLength": 20
+        },
+        "endDate": {
+          "type": "string",
+          "description": "End date YYYY-MM-DD",
+          "maxLength": 20
+        },
+        "location": {
+          "type": "string",
+          "description": "Destination name",
+          "maxLength": 160
+        },
+        "adultWeight": {
+          "type": "number",
+          "description": "Headcount weight per adult (default 1)"
+        },
+        "childWeight": {
+          "type": "number",
+          "description": "Headcount weight per child (default 0.25)"
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Sentinel flag indicating initial trip data has been seeded once"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": ["tripName", "startDate", "endDate", "location", "adultWeight", "childWeight", "seeded", "updatedAt"]
+    },
+    "TripPrivateConfig": {
+      "title": "TripPrivateConfig",
+      "description": "Admin-only private configuration containing optional quick-lock PIN.",
+      "type": "object",
+      "properties": {
+        "adminPin": {
+          "type": "string",
+          "description": "4-6 digit numeric quick-lock PIN",
+          "minLength": 4,
+          "maxLength": 6,
+          "pattern": "^[0-9]{4,6}$"
+        },
+        "hasCustomPin": {
+          "type": "boolean",
+          "description": "Whether admin has customized the PIN"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": ["adminPin", "hasCustomPin", "updatedAt"]
+    },
+    "Family": {
+      "title": "Family",
+      "description": "Participating family unit with member counts and optional room booking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "adults": {
+          "type": "integer"
+        },
+        "children": {
+          "type": "integer"
+        },
+        "hasRoom": {
+          "type": "boolean"
+        },
+        "rooms": {
+          "type": "integer"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "avatarText": {
+          "type": "string",
+          "maxLength": 6
+        },
+        "order": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "adults", "children", "color", "avatarText", "updatedAt"]
+    },
+    "Advance": {
+      "title": "Advance",
+      "description": "Fund contribution (advance) or withdrawal record linked to a family.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["advance", "withdraw"]
+        },
+        "dateTime": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "familyId", "amount", "type", "dateTime", "note", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Shared trip expense paid either from the common fund (__fund__) or by a family.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["food", "fuel", "lodging", "tickets", "other"]
+        },
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateTime": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "receiptImage": {
+          "type": "string",
+          "maxLength": 550000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "quantity", "unitPrice", "category", "familyId", "dateTime", "note", "updatedAt"]
+    },
+    "ItineraryItem": {
+      "title": "ItineraryItem",
+      "description": "Timeline stop in the trip itinerary.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "startTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "endTime": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mapLink": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "stopType": {
+          "type": "string",
+          "enum": ["start", "stop", "end"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "startTime", "location", "stopType", "updatedAt"]
+    },
+    "QrAccount": {
+      "title": "QrAccount",
+      "description": "Bank QR account displayed for fund advance transfers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "bankCode": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "bankName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "accountNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "defaultAmount": {
+          "type": "number"
+        },
+        "transferNote": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "customImage": {
+          "type": "string",
+          "maxLength": 550000
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["vietqr", "upload"]
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "label", "accountName", "bankCode", "bankName", "accountNumber", "transferNote", "mode", "isDefault", "isActive", "updatedAt"]
+    },
+    "Settlement": {
+      "title": "Settlement",
+      "description": "Collection or refund confirmation status per family.",
+      "type": "object",
+      "properties": {
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "settled": {
+          "type": "boolean"
+        },
+        "settledAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "amount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["familyId", "settled", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Chronological record of admin changes to the trip.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "action": {
+          "type": "string",
+          "enum": ["add", "edit", "delete", "settings", "reset"]
+        },
+        "entity": {
+          "type": "string",
+          "enum": ["family", "advance", "expense", "qr", "itinerary", "settings", "system"]
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 400
+        }
+      },
+      "required": ["id", "timestamp", "action", "entity", "summary"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted allowlist of additional admin UIDs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "addedAt"]
+    }
+  },
+  "firestore": {
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Publicly readable shared trip metadata; admin-only writes."
+    },
+    "/trips/{tripId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/TripPrivateConfig" },
+      "description": "Admin-only private config document (quick-lock PIN)."
+    },
+    "/trips/{tripId}/families/{familyId}": {
+      "schema": { "$ref": "#/entities/Family" },
+      "description": "Participating families in the trip."
+    },
+    "/trips/{tripId}/advances/{advanceId}": {
+      "schema": { "$ref": "#/entities/Advance" },
+      "description": "Fund advance and withdrawal records."
+    },
+    "/trips/{tripId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Shared trip expenses."
+    },
+    "/trips/{tripId}/itinerary/{itemId}": {
+      "schema": { "$ref": "#/entities/ItineraryItem" },
+      "description": "Chronological itinerary stops."
+    },
+    "/trips/{tripId}/qrAccounts/{qrId}": {
+      "schema": { "$ref": "#/entities/QrAccount" },
+      "description": "Bank QR transfer accounts."
+    },
+    "/trips/{tripId}/settlements/{familyId}": {
+      "schema": { "$ref": "#/entities/Settlement" },
+      "description": "Per-family collection / refund settlement status."
+    },
+    "/trips/{tripId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Audit log entries for trip changes."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Optional additional admin UID allowlist."
+    }
+  }
+}

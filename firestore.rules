@@ -1,0 +1,338 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'panpro202620262026@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptionalInt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    // 3. Entity validation blueprints (strict key allowlists, types, sizes, regex, server timestamps)
+    function isValidTrip(data) {
+      return data.keys().hasAll([
+          'tripName', 'startDate', 'endDate', 'location',
+          'adultWeight', 'childWeight', 'seeded', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tripName', 'startDate', 'endDate', 'location',
+          'adultWeight', 'childWeight', 'seeded', 'updatedAt'
+        ])
+        && data.tripName is string && data.tripName.size() >= 1 && data.tripName.size() <= 160
+        && data.startDate is string && data.startDate.size() <= 20
+        && data.endDate is string && data.endDate.size() <= 20
+        && data.location is string && data.location.size() <= 160
+        && data.adultWeight is number && data.adultWeight >= 0 && data.adultWeight <= 10
+        && data.childWeight is number && data.childWeight >= 0 && data.childWeight <= 10
+        && data.seeded is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPrivateConfig(data) {
+      return data.keys().hasAll(['adminPin', 'hasCustomPin', 'updatedAt'])
+        && data.keys().hasOnly(['adminPin', 'hasCustomPin', 'updatedAt'])
+        && data.adminPin is string
+        && data.adminPin.size() >= 4 && data.adminPin.size() <= 6
+        && data.adminPin.matches('^[0-9]{4,6}$')
+        && data.hasCustomPin is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFamily(data, docId) {
+      return data.keys().hasAll(['id', 'name', 'adults', 'children', 'color', 'avatarText', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'adults', 'children', 'hasRoom', 'rooms', 'color', 'avatarText', 'order', 'updatedAt'])
+        && isValidId(data.id) && data.id == docId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.adults is int && data.adults >= 0 && data.adults <= 50
+        && data.children is int && data.children >= 0 && data.children <= 50
+        && isOptionalBool(data, 'hasRoom')
+        && isOptionalInt(data, 'rooms', 0, 50)
+        && data.color is string && data.color.size() >= 1 && data.color.size() <= 24
+        && data.avatarText is string && data.avatarText.size() >= 1 && data.avatarText.size() <= 6
+        && isOptionalInt(data, 'order', 0, 1000)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdvance(data, docId) {
+      return data.keys().hasAll(['id', 'familyId', 'amount', 'type', 'dateTime', 'note', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'familyId', 'amount', 'type', 'dateTime', 'note', 'updatedAt'])
+        && isValidId(data.id) && data.id == docId
+        && isValidId(data.familyId)
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000000
+        && data.type in ['advance', 'withdraw']
+        && data.dateTime is string && data.dateTime.size() <= 40
+        && data.note is string && data.note.size() <= 300
+        && data.updatedAt == request.time;
+    }
+
+    function isValidExpense(data, docId) {
+      return data.keys().hasAll([
+          'id', 'title', 'quantity', 'unitPrice', 'category',
+          'familyId', 'dateTime', 'note', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'quantity', 'unitPrice', 'category',
+          'familyId', 'dateTime', 'note', 'receiptImage', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == docId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 100000
+        && data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 10000000000
+        && data.category in ['food', 'fuel', 'lodging', 'tickets', 'other']
+        && isValidId(data.familyId)
+        && data.dateTime is string && data.dateTime.size() <= 40
+        && data.note is string && data.note.size() <= 400
+        && isOptionalString(data, 'receiptImage', 550000)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidItineraryItem(data, docId) {
+      return data.keys().hasAll(['id', 'title', 'startTime', 'location', 'stopType', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'startTime', 'endTime', 'location', 'mapLink', 'note', 'stopType', 'updatedAt'])
+        && isValidId(data.id) && data.id == docId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.startTime is string && data.startTime.size() >= 1 && data.startTime.size() <= 40
+        && isOptionalString(data, 'endTime', 40)
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 200
+        && isOptionalString(data, 'mapLink', 500)
+        && isOptionalString(data, 'note', 400)
+        && data.stopType in ['start', 'stop', 'end']
+        && data.updatedAt == request.time;
+    }
+
+    function isValidQrAccount(data, docId) {
+      return data.keys().hasAll([
+          'id', 'label', 'accountName', 'bankCode', 'bankName',
+          'accountNumber', 'transferNote', 'mode', 'isDefault', 'isActive', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'label', 'accountName', 'bankCode', 'bankName',
+          'accountNumber', 'defaultAmount', 'transferNote', 'customImage',
+          'mode', 'isDefault', 'isActive', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == docId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 120
+        && data.bankCode is string && data.bankCode.size() <= 20
+        && data.bankName is string && data.bankName.size() <= 160
+        && data.accountNumber is string && data.accountNumber.size() <= 40
+        && isOptionalNumber(data, 'defaultAmount', 0, 10000000000)
+        && data.transferNote is string && data.transferNote.size() <= 160
+        && isOptionalString(data, 'customImage', 550000)
+        && data.mode in ['vietqr', 'upload']
+        && data.isDefault is bool
+        && data.isActive is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSettlement(data, docId) {
+      return data.keys().hasAll(['familyId', 'settled', 'updatedAt'])
+        && data.keys().hasOnly(['familyId', 'settled', 'settledAt', 'amount', 'updatedAt'])
+        && isValidId(data.familyId) && data.familyId == docId
+        && data.settled is bool
+        && isOptionalString(data, 'settledAt', 40)
+        && isOptionalNumber(data, 'amount', -10000000000, 10000000000)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAuditLog(data, docId) {
+      return data.keys().hasAll(['id', 'timestamp', 'action', 'entity', 'summary'])
+        && data.keys().hasOnly(['id', 'timestamp', 'action', 'entity', 'summary'])
+        && isValidId(data.id) && data.id == docId
+        && data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 40
+        && data.action in ['add', 'edit', 'delete', 'settings', 'reset']
+        && data.entity in ['family', 'advance', 'expense', 'qr', 'itinerary', 'settings', 'system']
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400;
+    }
+
+    function isValidAdminUser(data, docId) {
+      return data.keys().hasAll(['uid', 'addedAt'])
+        && data.keys().hasOnly(['uid', 'addedAt'])
+        && isValidId(data.uid) && data.uid == docId
+        && data.addedAt == request.time;
+    }
+
+    function isPublicTripId(tripId) {
+      return tripId == 'main';
+    }
+
+    // 4. Connection check sentinel (read-only false/true not needed; getDocFromServer handles permission errors)
+    match /test/connection {
+      allow get: if false;
+    }
+
+    // 5. Optional additional admin allowlist
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminUser(incoming(), userId);
+      allow update: if isValidAdminUser(incoming(), userId) && isAdmin() && isValidId(userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['addedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 6. Shared trip root document (public read for 'main' so all family devices stay synced; admin-only writes)
+    match /trips/{tripId} {
+      allow get: if isValidId(tripId) && (isPublicTripId(tripId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(tripId) && isValidTrip(incoming());
+      allow update: if isValidTrip(incoming()) && isAdmin() && isValidId(tripId)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tripName', 'startDate', 'endDate', 'location',
+          'adultWeight', 'childWeight', 'seeded', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(tripId);
+
+      // Admin-only private config (PIN isolated from public trip data)
+      match /private/{docId} {
+        allow get: if isAdmin() && isValidId(docId);
+        allow list: if isAdmin();
+        allow create: if isAdmin() && isValidId(docId) && isValidPrivateConfig(incoming());
+        allow update: if isValidPrivateConfig(incoming()) && isAdmin() && isValidId(docId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['adminPin', 'hasCustomPin', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(docId);
+      }
+
+      // Participating families
+      match /families/{familyId} {
+        allow get: if isValidId(tripId) && isValidId(familyId) && (isPublicTripId(tripId) || isAdmin());
+        allow list: if isValidId(tripId) && (isPublicTripId(tripId) || isAdmin());
+        allow create: if isAdmin() && isValidId(tripId) && isValidId(familyId)
+          && isValidFamily(incoming(), familyId);
+        allow update: if isValidFamily(incoming(), familyId) && isAdmin() && isValidId(tripId) && isValidId(familyId)
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'adults', 'children', 'hasRoom', 'rooms', 'color', 'avatarText', 'order', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(tripId) && isValidId(familyId);
+      }
+
+      // Fund advances & withdrawals
+      match /advances/{advanceId} {
+        allow get: if isValidId(tripId) && isValidId(advanceId) && (isPublicTripId(tripId) || isAdmin());
+        allow list: if isValidId(tripId) && (isPublicTripId(tripId) || isAdmin());
+        allow create: if isAdmin() && isValidId(tripId) && isValidId(advanceId)
+          && isValidAdvance(incoming(), advanceId);
+        allow update: if isValidAdvance(incoming(), advanceId) && isAdmin() && isValidId(tripId) && isValidId(advanceId)
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'familyId', 'amount', 'type', 'dateTime', 'note', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(tripId) && isValidId(advanceId);
+      }
+
+      // Shared expenses
+      match /expenses/{expenseId} {
+        allow get: if isValidId(tripId) && isValidId(expenseId) && (isPublicTripId(tripId) || isAdmin());
+        allow list: if isValidId(tripId) && (isPublicTripId(tripId) || isAdmin());
+        allow create: if isAdmin() && isValidId(tripId) && isValidId(expenseId)
+          && isValidExpense(incoming(), expenseId);
+        allow update: if isValidExpense(incoming(), expenseId) && isAdmin() && isValidId(tripId) && isValidId(expenseId)
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'quantity', 'unitPrice', 'category', 'familyId',
+            'dateTime', 'note', 'receiptImage', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(tripId) && isValidId(expenseId);
+      }
+
+      // Chronological itinerary stops
+      match /itinerary/{itemId} {
+        allow get: if isValidId(tripId) && isValidId(itemId) && (isPublicTripId(tripId) || isAdmin());
+        allow list: if isValidId(tripId) && (isPublicTripId(tripId) || isAdmin());
+        allow create: if isAdmin() && isValidId(tripId) && isValidId(itemId)
+          && isValidItineraryItem(incoming(), itemId);
+        allow update: if isValidItineraryItem(incoming(), itemId) && isAdmin() && isValidId(tripId) && isValidId(itemId)
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'startTime', 'endTime', 'location', 'mapLink', 'note', 'stopType', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(tripId) && isValidId(itemId);
+      }
+
+      // Bank QR transfer accounts
+      match /qrAccounts/{qrId} {
+        allow get: if isValidId(tripId) && isValidId(qrId) && (isPublicTripId(tripId) || isAdmin());
+        allow list: if isValidId(tripId) && (isPublicTripId(tripId) || isAdmin());
+        allow create: if isAdmin() && isValidId(tripId) && isValidId(qrId)
+          && isValidQrAccount(incoming(), qrId);
+        allow update: if isValidQrAccount(incoming(), qrId) && isAdmin() && isValidId(tripId) && isValidId(qrId)
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'accountName', 'bankCode', 'bankName', 'accountNumber',
+            'defaultAmount', 'transferNote', 'customImage', 'mode',
+            'isDefault', 'isActive', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(tripId) && isValidId(qrId);
+      }
+
+      // Per-family settlement confirmation statuses
+      match /settlements/{familyId} {
+        allow get: if isValidId(tripId) && isValidId(familyId) && (isPublicTripId(tripId) || isAdmin());
+        allow list: if isValidId(tripId) && (isPublicTripId(tripId) || isAdmin());
+        allow create: if isAdmin() && isValidId(tripId) && isValidId(familyId)
+          && isValidSettlement(incoming(), familyId);
+        allow update: if isValidSettlement(incoming(), familyId) && isAdmin() && isValidId(tripId) && isValidId(familyId)
+          && incoming().familyId == existing().familyId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'settled', 'settledAt', 'amount', 'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(tripId) && isValidId(familyId);
+      }
+
+      // Audit logs (read-only for viewers; admin create/delete on reset)
+      match /logs/{logId} {
+        allow get: if isValidId(tripId) && isValidId(logId) && (isPublicTripId(tripId) || isAdmin());
+        allow list: if isValidId(tripId) && (isPublicTripId(tripId) || isAdmin());
+        allow create: if isAdmin() && isValidId(tripId) && isValidId(logId)
+          && isValidAuditLog(incoming(), logId);
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(tripId) && isValidId(logId);
+      }
+    }
+  }
+}

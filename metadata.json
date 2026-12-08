@@ -1,0 +1,6 @@
+{
+  "name": "Kế Hoạch Du Lịch Chung",
+  "description": "Ứng dụng quản lý chi tiêu và chia tiền công bằng theo đầu người cho các gia đình đi du lịch cùng nhau.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
